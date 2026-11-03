@@ -9,7 +9,9 @@ Class {
 
 { #category : #testing }
 PostgreSQLPlatform class >> useBindingByDefault [
-	^false
+	"Bind when the driver can, see PharoDatabaseAccessor>>#useBinding"
+
+	^ true
 ]
 
 { #category : #'conversion - strings' }
@@ -372,13 +374,23 @@ PostgreSQLPlatform >> supportsANSIJoins [
 ]
 
 { #category : #testing }
+PostgreSQLPlatform >> supportsBinding [
+	"The accessor binds only when its driver supports it, see PharoDatabaseAccessor>>#useBinding"
+
+	^ true
+]
+
+{ #category : #testing }
 PostgreSQLPlatform >> supportsCaseInsensitiveLike [
 	^true.
 ]
 
 { #category : #testing }
 PostgreSQLPlatform >> supportsGroupWritingFor: aCommand [
-	^aCommand supportsGroupWriting.
+	"Group writing prints all rows as one string of statements. A bound command cannot be prepared as
+	more than one statement, so its rows run one by one, see RowBasedCommand>>#executeBoundIn:"
+
+	^ aCommand supportsGroupWriting and: [ aCommand useBinding not ]
 ]
 
 { #category : #testing }
@@ -450,6 +462,15 @@ PostgreSQLPlatform >> typesWithValues [
 	self serial.
 	self timetz.
 	^self types.
+]
+
+{ #category : #testing }
+PostgreSQLPlatform >> updatesOnlyChangedFieldsWithBinding [
+	"An update writes only the changed fields also when bound. Writing all fields overwrites values that
+	others changed since they were read, and fires the UPDATE OF triggers of columns that did not change.
+	Each set of changed fields is one more prepared statement."
+
+	^ true
 ]
 
 { #category : #testing }

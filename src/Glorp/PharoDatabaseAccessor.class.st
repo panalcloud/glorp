@@ -109,6 +109,19 @@ PharoDatabaseAccessor >> connectionClassForLogin: aLogin [
 	self error: 'A driver is not installed for platform: ' , aLogin database class name
 ]
 
+{ #category : #cursors }
+PharoDatabaseAccessor >> cursorFor: answerStream command: aCommand [
+	"The driver keeps the row count of the last statement. Its answer stream is a plain stream."
+
+	(aCommand notNil and: [ aCommand needsRowCount ]) ifTrue: [
+		aCommand rowCount: (self platform supportsRowCount
+				 ifTrue: [ self rowCount ]
+				 ifFalse: [ 1 ]) ].
+	^ aCommand
+		  ifNil: [ self cursorFor: answerStream ]
+		  ifNotNil: [ GlorpCursoredStream on: answerStream for: aCommand accessor: self ]
+]
+
 { #category : #login }
 PharoDatabaseAccessor >> databaseDriver [
 
@@ -154,6 +167,14 @@ PharoDatabaseAccessor >> executeCommandUnbound: aCommand [
 	self log: aCommand sqlString.
 	answerStream := self basicExecuteSQLString: aCommand sqlString.
 	^ self cursorFor: answerStream command: aCommand
+]
+
+{ #category : #executing }
+PharoDatabaseAccessor >> executeSQLString: aString bindingRows: aCollectionOfRows forCommand: aCommand [
+	"Run aString once for each row of values. Answer the row count of each run, in order."
+
+	self logCommand: aCommand bound: true.
+	^ self databaseDriver basicExecuteSQLString: aString bindingRows: aCollectionOfRows
 ]
 
 { #category : #executing }
@@ -244,4 +265,17 @@ PharoDatabaseAccessor >> rowCount [
 PharoDatabaseAccessor >> showDialog: aString [
 
 	UIManager default inform: aString
+]
+
+{ #category : #testing }
+PharoDatabaseAccessor >> supportsBindingRows [
+
+	^ self useBinding and: [ databaseDriver supportsBindingRows ]
+]
+
+{ #category : #accessing }
+PharoDatabaseAccessor >> useBinding [
+	"Bind only when the platform asks for it and the driver supports it"
+
+	^ super useBinding and: [ databaseDriver notNil and: [ databaseDriver supportsBinding ] ]
 ]

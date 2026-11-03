@@ -69,3 +69,17 @@ DatabaseDriver >> rollbackTransaction [
 
 	^ self subclassResponsibility
 ]
+
+{ #category : #testing }
+DatabaseDriver >> supportsBinding [
+	"Return true if I implement #basicExecuteSQLString:binding:"
+
+	^ false
+]
+
+{ #category : #testing }
+DatabaseDriver >> supportsBindingRows [
+	"Return true if I implement #basicExecuteSQLString:bindingRows:, which runs a statement once per row of values and answers the row count of each run"
+
+	^ false
+]

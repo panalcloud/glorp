@@ -2465,6 +2465,13 @@ DatabasePlatform >> unpadString: aString for: aType [
 ]
 
 { #category : #testing }
+DatabasePlatform >> updatesOnlyChangedFieldsWithBinding [
+	"Return true if a bound update writes only the changed fields. See DescriptorSystem>>#shouldUpdateOnlyChangedFieldsFor:"
+
+	^ false
+]
+
+{ #category : #testing }
 DatabasePlatform >> useBinding [
 	"Return true if we should use binding"
 

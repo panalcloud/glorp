@@ -1122,6 +1122,13 @@ DatabaseAccessor >> showDialog: aString [
 	self subclassResponsibility
 ]
 
+{ #category : #testing }
+DatabaseAccessor >> supportsBindingRows [
+	"Return true if I implement #executeSQLString:bindingRows:forCommand:"
+
+	^ false
+]
+
 { #category : #accessing }
 DatabaseAccessor >> useBinding [
 

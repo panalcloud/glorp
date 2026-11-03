@@ -133,7 +133,8 @@ RowBasedCommand >> executeBoundIn: anAccessor [
 	| result |
 	(self hasMultipleRows and: [self shouldUseGroupWriting not])
 		ifTrue:
-			[self allRows
+			[anAccessor supportsBindingRows ifTrue: [^self executeBoundRowsInBatchesIn: anAccessor].
+			self allRows
 				do:
 					[:each |
 					self row: each.
@@ -147,6 +148,38 @@ RowBasedCommand >> executeBoundIn: anAccessor [
 			failed := self needsRowCount and: [rowCount ~= self expectedNumberOfModifiedRows].
 			row postWriteAssignSequencesUsing: anAccessor].
 	"Results aren't interesting"
+	^ anAccessor cursorFor: #() readStream
+]
+
+{ #category : #executing }
+RowBasedCommand >> executeBoundRowsInBatchesIn: anAccessor [
+	"Run my rows bound, in order. Consecutive rows with the same SQL run as one batch of bindings,
+	in one request to the database."
+
+	| batchSQL batchRows batchBindings flush |
+	batchRows := OrderedCollection new.
+	batchBindings := OrderedCollection new.
+	flush := [
+		batchRows isEmpty ifFalse: [
+			| counts |
+			counts := anAccessor executeSQLString: batchSQL bindingRows: batchBindings forCommand: self.
+			batchRows with: counts do: [ :each :count |
+				self row: each.
+				failed := failed or: [ self needsRowCount and: [ count ~= 1 ] ].
+				each postWriteAssignSequencesUsing: anAccessor ].
+			batchRows := OrderedCollection new.
+			batchBindings := OrderedCollection new ] ].
+	self allRows do: [ :each |
+		| sql bindings |
+		self row: each.
+		sql := self sqlString.
+		bindings := self singleRowBindings.
+		sql = batchSQL ifFalse: [
+			flush value.
+			batchSQL := sql ].
+		batchRows add: each.
+		batchBindings add: bindings ].
+	flush value.
 	^ anAccessor cursorFor: #() readStream
 ]
 
