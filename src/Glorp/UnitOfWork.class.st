@@ -319,6 +319,13 @@ UnitOfWork >> numberOfRows [
 	^commitPlan size + deletePlan size
 ]
 
+{ #category : #accessing }
+UnitOfWork >> objectTransaction [
+	"The ObjectTransaction with the copies of my registered objects as they were when registered."
+
+	^ transaction
+]
+
 { #category : #'private/mapping' }
 UnitOfWork >> originalValueFor: anObject mapping: eachMapping [
 	| memento |

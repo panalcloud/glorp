@@ -3,7 +3,7 @@ This is the main class for communicating between the user and Glorp. It acts as 
 
 A note about the distinction between #begin/rollback/commitUnitOfWork and #begin/rollback/commitTransaction is in order. There are two basic scenarios. In the first scenario, you wrap your updates in a UnitOfWork using #beginUnitOfWork, doing the updates, and then #commitUnitOfWork. Method #commitUnitOfWork privately sends #beginTransaction, writes all the data to disk, and then sends #commitTransaction. So, the UnitOfWork itself keeps track of all the updates, and if commited, it sends them on to the database within a private Transaction.
 
-In the second scenario, you control the Transaction, starting with #beginTransaction. If you then wrap your updates inside a UnitOfWork, you get the same behavior as before--the UnitOfWork won't send to disk until you say #commitUnitOfWork. But this time, your UnitOfWork will notice that you have an ongoing Transaction so it sends neither #beginTransaction nor #commitTransaction. Instead, it expects you to send #commitTransaction later. In short, it won't touch the Transaction control since you own it. This scenario can be used to execute a series of operations, each in a separate UnitOfWork, where all can be committed or rolled back downstream.
+In the second scenario, you control the Transaction, starting with #beginTransaction. If you then wrap your updates inside a UnitOfWork, you get the same behavior as before--the UnitOfWork won't send to disk until you say #commitUnitOfWork. But this time, your UnitOfWork will notice that you have an ongoing Transaction so it sends neither #beginTransaction nor #commitTransaction. Instead, it expects you to send #commitTransaction later. In short, it won't touch the Transaction control since you own it. This scenario can be used to execute a series of operations, each in a separate UnitOfWork, where all can be committed or rolled back downstream. When the Transaction is rolled back, the objects written by the units of work committed in it get back the state they had before it, the objects they inserted leave the cache and the objects they deleted return to it (see GlorpTransactionUndo). This needs the Transaction to be controlled through the session (#beginTransaction, #commitTransaction, #rollbackTransaction, #inTransactionDo:, #transact:), not on the accessor.
 
 Of course, a UnitOfWork is optional, likewise a Transaction, but their use is much recommended.
 
@@ -16,6 +16,7 @@ Instance Variables
 	application	<?>	application-specific data
 	reaper <TimedProxyReaper> If we are using TimedProxy for some of our relationships, this holds the reaper which will expire them on timeout.
 	errorAction <Block> What block should we evaluate when there's an error.
+	transactionUndo <GlorpTransactionUndo | nil> The undo of the units of work committed in the current database transaction, kept until the transaction is committed or rolled back.
 	modificationTracker <GlorpVWWriteBarrierTracker> VisualWorks-specific. This holds the GlorpVWWriteBarrierTracker in use for this session. This uses immutability to keep track of objects which are changed.
 
 "
@@ -30,7 +31,8 @@ Class {
 		'applicationData',
 		'reaper',
 		'errorAction',
-		'modificationTracker'
+		'modificationTracker',
+		'transactionUndo'
 	],
 	#category : #'Glorp-Core'
 }
@@ -77,6 +79,7 @@ GlorpSession >> applicationData: anObject [
 GlorpSession >> beginTransaction [
 	"Start a database transaction, to be in sole control of when and whether data is saved to the database."
 
+	transactionUndo := nil.
 	accessor beginTransaction
 ]
 
@@ -197,19 +200,20 @@ GlorpSession >> commandForRow: aDatabaseRow [
 
 { #category : #'api/transactions' }
 GlorpSession >> commitTransaction [
-	"Commit the current database connection transaction."
+	"Commit the current database connection transaction. The undo of the units of work committed in it
+	is dropped only after the commit succeeds, so a failed commit can still be rolled back in memory."
 
-	accessor commitTransaction
+	accessor commitTransaction.
+	transactionUndo := nil
 ]
 
 { #category : #'api/transactions' }
 GlorpSession >> commitUnitOfWork [
-	"Send updates to the database, in an already-existing Transaction if present, otherwise in a newly-created one. A newly-created Transaction is committed.  An existing Transaction is left for the surrounding code (i.e. that created it) to commit or rollback."
+	"Send updates to the database, in an already-existing Transaction if present, otherwise in a newly-created one. A newly-created Transaction is committed.  An existing Transaction is left for the surrounding code (i.e. that created it) to commit or rollback. The undo of the committed unit of work is kept until the transaction ends, so a rollback of it restores the objects in memory too."
 
-	[
-	self isInTransaction
-		ifTrue: [ currentUnitOfWork commit ]
-		ifFalse: [ self inTransactionDo: [ currentUnitOfWork commit ] ] ]
+	[ self inTransactionDo: [
+		currentUnitOfWork commit.
+		self keepUndoOf: currentUnitOfWork ] ]
 		ifCurtailed: [ self rollbackUnitOfWork ].
 	currentUnitOfWork := nil
 ]
@@ -491,9 +495,18 @@ GlorpSession >> hasUnitOfWork [
 
 { #category : #'api/transactions' }
 GlorpSession >> inTransactionDo: aBlock [
-	"Execute aBlock in a database transaction. If one is already in progress, evaluate aBlock and return. If not, start a transaction, evaluate aBlock and commit or rollback the transaction before returning."
+	"Execute aBlock in a database transaction. If one is already in progress, evaluate aBlock and return. If not, start a transaction, evaluate aBlock and commit or rollback the transaction before returning. The transaction is controlled here, not by the accessor, so a rollback also undoes the units of work committed in it (#rollbackTransaction). A one argument block gets the accessor, as DatabaseAccessor>>#inTransactionDo: gives it."
 
-	^ self accessor inTransactionDo: aBlock
+	| alreadyInTransaction result |
+	[
+	alreadyInTransaction := self isInTransaction.
+	alreadyInTransaction ifFalse: [ self beginTransaction ].
+	result := aBlock numArgs = 1
+		          ifTrue: [ aBlock value: accessor ]
+		          ifFalse: [ aBlock value ].
+	alreadyInTransaction ifFalse: [ self commitTransaction ] ]
+		ifCurtailed: [ alreadyInTransaction ifFalse: [ self rollbackTransaction ] ].
+	^ result
 ]
 
 { #category : #'api/transactions' }
@@ -586,6 +599,14 @@ GlorpSession >> isRegistered: anObject [
 GlorpSession >> isUninstantiatedProxy: anObject [
 
 	^ anObject isGlorpProxy and: [ anObject isInstantiated not ]
+]
+
+{ #category : #private }
+GlorpSession >> keepUndoOf: aUnitOfWork [
+	"aUnitOfWork has committed inside the current database transaction; keep its undo until the transaction ends."
+
+	transactionUndo ifNil: [ transactionUndo := GlorpTransactionUndo new ].
+	transactionUndo keepUndoOf: aUnitOfWork
 ]
 
 { #category : #login }
@@ -968,6 +989,7 @@ GlorpSession >> reset [
 	self releaseReaper.
 	accessor reset.
 	currentUnitOfWork := nil.
+	transactionUndo := nil.
 	modificationTracker release.
 	modificationTracker ifNotNil: [ modificationTracker := #needed ]
 ]
@@ -992,9 +1014,14 @@ GlorpSession >> reusePreparedStatements: aBoolean [
 
 { #category : #'api/transactions' }
 GlorpSession >> rollbackTransaction [
-	"Rollback the current database connection transaction."
+	"Rollback the current database connection transaction. Objects written by units of work that
+	committed inside it get back the state they had before, see GlorpTransactionUndo."
 
-	accessor execute: [ accessor rollbackTransaction ]
+	| undo |
+	undo := transactionUndo.
+	transactionUndo := nil.
+	[ accessor execute: [ accessor rollbackTransaction ] ]
+		ensure: [ undo ifNotNil: [ undo restoreIn: self ] ]
 ]
 
 { #category : #'api/transactions' }
