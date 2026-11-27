@@ -1,0 +1,56 @@
+# Pharo CI on the Gitea runner, every input from Gitea (see carlos/pharo-ci).
+# One job per database: projects/Glorp-SQLite3.json and projects/Glorp-PostgreSQL.json of carlos/pharo-ci.
+# No `uses:` steps: nothing is fetched from GitHub. The job container is the one input not on Gitea yet,
+# pinned by digest. Gitea runs this directory instead of .github/workflows, which stays for GitHub.
+name: pharo-ci
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  sqlite3:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      # node:24-bookworm, linux/arm64 manifest: git, python3, unzip, libsqlite3.so.0; glibc 2.36 (the aarch64 VM needs 2.34)
+      image: node@sha256:0bab91d6a954a4a75de4a887edfda7386ed8711aa8b1eb5fb309ee0f0a2c544f
+    env:
+      PROJECT: Glorp-SQLite3
+      GITEA_TOKEN: ${{ secrets.PHARO_CI_TOKEN || gitea.token }}
+    steps:
+      - name: Test
+        run: |
+          set -eu
+          git -c http.extraHeader="Authorization: token $GITEA_TOKEN" clone -q --depth 1 \
+            "$GITHUB_SERVER_URL/carlos/pharo-ci.git" /tmp/pharo-ci
+          echo "pharo-ci $(git -C /tmp/pharo-ci rev-parse --short HEAD), $PROJECT at $GITHUB_SHA"
+          python3 /tmp/pharo-ci/ci.py test "$PROJECT" --commit "$GITHUB_SHA" --work /tmp/pharo-ci-work
+
+  postgresql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      # node:24-bookworm, linux/arm64 manifest: git, python3, unzip; glibc 2.36 (the aarch64 VM needs 2.34)
+      image: node@sha256:0bab91d6a954a4a75de4a887edfda7386ed8711aa8b1eb5fb309ee0f0a2c544f
+    services:
+      postgres:
+        # postgres:18, linux/arm64 manifest; reachable as postgres, the host of the project's login
+        image: postgres@sha256:a8a18afebc8b2b529112c931f193151b712e566b7a49563dc0f328d51f652087
+        env:
+          POSTGRES_DB: postgres
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PROJECT: Glorp-PostgreSQL
+      GITEA_TOKEN: ${{ secrets.PHARO_CI_TOKEN || gitea.token }}
+    steps:
+      - name: Test
+        run: |
+          set -eu
+          git -c http.extraHeader="Authorization: token $GITEA_TOKEN" clone -q --depth 1 \
+            "$GITHUB_SERVER_URL/carlos/pharo-ci.git" /tmp/pharo-ci
+          echo "pharo-ci $(git -C /tmp/pharo-ci rev-parse --short HEAD), $PROJECT at $GITHUB_SHA"
+          python3 /tmp/pharo-ci/ci.py test "$PROJECT" --commit "$GITHUB_SHA" --work /tmp/pharo-ci-work
