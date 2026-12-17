@@ -1289,6 +1289,11 @@ DatabasePlatform >> primaryKeysAreAutomaticallyUnique [
 	^false.
 ]
 
+{ #category : #binding }
+DatabasePlatform >> printBindingAt: anIndex on: aStream [
+	aStream nextPut: $?
+]
+
 { #category : #'conversion - strings' }
 DatabasePlatform >> printBlob: aByteArray on: aStream for: aType [
 	aByteArray isNil ifTrue: [^aStream nextPutAll: 'NULL'].

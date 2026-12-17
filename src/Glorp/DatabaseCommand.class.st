@@ -27,7 +27,8 @@ Class {
 		'useBinding',
 		'stream',
 		'sqlString',
-		'session'
+		'session',
+		'bindingIndex'
 	],
 	#category : #'Glorp-Database'
 }
@@ -42,6 +43,16 @@ DatabaseCommand class >> isAbstract [
 DatabaseCommand >> arrayBoundFields [
 
 	self subclassResponsibility
+]
+
+{ #category : #accessing }
+DatabaseCommand >> bindingIndex [
+	^ bindingIndex ifNil: [ 0 ]
+]
+
+{ #category : #accessing }
+DatabaseCommand >> bindingIndex: anInteger [
+	bindingIndex := anInteger
 ]
 
 { #category : #accessing }
@@ -101,9 +112,9 @@ DatabaseCommand >> hasMultipleRows [
 
 { #category : #initialization }
 DatabaseCommand >> initialize [
-
 	super initialize.
 	useBinding := true.
+	bindingIndex := 0.
 	stream := WriteStream on: (String new: 100)
 ]
 
@@ -141,6 +152,12 @@ DatabaseCommand >> nextPut: aCharacter [
 DatabaseCommand >> nextPutAll: aString [
 
 	^ stream nextPutAll: aString
+]
+
+{ #category : #'stream behaviour' }
+DatabaseCommand >> nextPutBinding [
+	bindingIndex := self bindingIndex + 1.
+	self platform printBindingAt: bindingIndex on: self
 ]
 
 { #category : #'stream behaviour' }

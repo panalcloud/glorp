@@ -456,26 +456,22 @@ DatabaseRow >> printEqualityStringForField: aDatabaseField on: aCommand [
 
 { #category : #printing }
 DatabaseRow >> printEqualityTemplateForField: aDatabaseField on: aCommand [
-
-	"Get around PostgreSQL bug.  Qualified names cannot appear in SET expression."
 	| bind |
 	aCommand nextPutAll: (aDatabaseField platform nameForColumn: aDatabaseField name).
 	aCommand nextPutAll: ' = '.
-	bind := aCommand canBind: (self at: aDatabaseField ifAbsent: [nil]) to: aDatabaseField type.
+	bind := aCommand canBind: (self at: aDatabaseField ifAbsent: [ nil ]) to: aDatabaseField type.
 	bind
-		ifTrue: [aCommand nextPutAll: '?']
-		ifFalse: [self printValueOfField: aDatabaseField on: aCommand]
+		ifTrue: [ aCommand nextPutBinding ]
+		ifFalse: [ self printValueOfField: aDatabaseField on: aCommand ]
 ]
 
 { #category : #printing }
 DatabaseRow >> printEqualityTemplateForField: aDatabaseField on: aCommand withBinding: aBoolean [
-
-	"Get around PostgreSQL bug.  Qualified names cannot appear in SET expression."
 	aCommand nextPutAll: (aDatabaseField platform nameForColumn: aDatabaseField name).
 	aCommand nextPutAll: ' = '.
 	aBoolean
-		ifTrue: [aCommand nextPutAll: '?']
-		ifFalse: [self printValueOfField: aDatabaseField on: aCommand]
+		ifTrue: [ aCommand nextPutBinding ]
+		ifFalse: [ self printValueOfField: aDatabaseField on: aCommand ]
 ]
 
 { #category : #printing }

@@ -37,10 +37,17 @@ CompoundSelectCommand >> bindings [
 
 { #category : #accessing }
 CompoundSelectCommand >> commands [
-
 	commands isNil ifTrue: [
+		| nextBindingIndex |
+		nextBindingIndex := self bindingIndex.
 		commands := query queries collect: [ :each |
-			            each sqlWith: parameters ] ].
+			| command |
+			command := each sqlWith: parameters.
+			command bindingIndex: nextBindingIndex.
+			command sqlString.
+			nextBindingIndex := command bindingIndex.
+			command ].
+		self bindingIndex: nextBindingIndex ].
 	^ commands
 ]
 
