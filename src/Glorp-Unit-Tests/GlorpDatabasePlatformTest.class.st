@@ -58,6 +58,21 @@ GlorpDatabasePlatformTest >> testNumericCoercion [
 ]
 
 { #category : #tests }
+GlorpDatabasePlatformTest >> testPostgreSQLPlatformSupportsNumberedBinding [
+
+	| platform session command |
+	platform := PostgreSQLPlatform new.
+	self assert: platform supportsBinding.
+	self assert: platform useBinding.
+	session := GlorpDemoDescriptorSystem sessionForLogin: (Login new database: platform).
+	command := DatabaseCommand new.
+	command session: session.
+	command nextPutBinding.
+	command nextPutBinding.
+	self assert: command contents equals: '$1$2'
+]
+
+{ #category : #tests }
 GlorpDatabasePlatformTest >> testPrintDateIsoFormat [
 	"Dates print in ISO 8601 extended format; years outside 0000 to 9999 use a sign and at least 4 digits"
 

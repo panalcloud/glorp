@@ -9,7 +9,8 @@ Class {
 
 { #category : #testing }
 PostgreSQLPlatform class >> useBindingByDefault [
-	^false
+
+	^ true
 ]
 
 { #category : #'conversion - strings' }
@@ -250,6 +251,12 @@ PostgreSQLPlatform >> numeric [
 	^self typeNamed: #numeric ifAbsentPut: [GlorpNumericType new].
 ]
 
+{ #category : #binding }
+PostgreSQLPlatform >> printBindingAt: anIndex on: aStream [
+	aStream nextPut: $$.
+	anIndex printOn: aStream
+]
+
 { #category : #'conversion - strings' }
 PostgreSQLPlatform >> printBlob: aByteArray on: aStream for: aType [
 
@@ -372,13 +379,20 @@ PostgreSQLPlatform >> supportsANSIJoins [
 ]
 
 { #category : #testing }
+PostgreSQLPlatform >> supportsBinding [
+
+	^ true
+]
+
+{ #category : #testing }
 PostgreSQLPlatform >> supportsCaseInsensitiveLike [
 	^true.
 ]
 
 { #category : #testing }
 PostgreSQLPlatform >> supportsGroupWritingFor: aCommand [
-	^aCommand supportsGroupWriting.
+
+	^ aCommand supportsGroupWriting and: [ aCommand useBinding not ]
 ]
 
 { #category : #testing }
@@ -450,6 +464,12 @@ PostgreSQLPlatform >> typesWithValues [
 	self serial.
 	self timetz.
 	^self types.
+]
+
+{ #category : #'optimization parameters' }
+PostgreSQLPlatform >> updatesOnlyChangedFieldsWithBinding [
+
+	^ true
 ]
 
 { #category : #testing }

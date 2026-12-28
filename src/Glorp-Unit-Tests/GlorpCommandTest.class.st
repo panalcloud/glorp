@@ -5,6 +5,99 @@ Class {
 }
 
 { #category : #tests }
+GlorpCommandTest >> testBindingIndexResetsWhenReprintingRowBasedCommand [
+
+	| session system row old bookTable command firstSQL firstIndex secondSQL |
+	session := GlorpLockingDescriptorSystem sessionForLogin: (Login new database: OraclePlatform new).
+	system := session system.
+	bookTable := system tableNamed: 'BOOK'.
+	row := DatabaseRow newForTable: bookTable.
+	old := DatabaseRow newForTable: bookTable.
+	old at: (bookTable fieldNamed: 'ID') put: 6.
+	old at: (bookTable fieldNamed: 'TITLE') put: 'ABook'.
+	old at: (bookTable fieldNamed: 'DESCRIPTION') put: 'Stuff'.
+	old at: (bookTable fieldNamed: 'COPIES_IN_STOCK') put: 3.
+	old at: (bookTable fieldNamed: 'VERSION') put: 2.
+	row at: (bookTable fieldNamed: 'ID') put: 6.
+	row at: (bookTable fieldNamed: 'TITLE') put: 'ABook'.
+	row at: (bookTable fieldNamed: 'DESCRIPTION') put: 'Stuff'.
+	row at: (bookTable fieldNamed: 'COPIES_IN_STOCK') put: 4.
+	row at: (bookTable fieldNamed: 'VERSION') put: 2.
+	row withAllFieldsIn: old.
+	command := UpdateCommand
+		forRows: (Array with: row with: row copy)
+		useBinding: true
+		session: session.
+	command bindingStartIndex: 5.
+	firstSQL := command sqlString.
+	firstIndex := command bindingIndex.
+	self assert: firstIndex > 5.
+	command row: command allRows second.
+	secondSQL := command sqlString.
+	self assert: secondSQL equals: firstSQL.
+	self assert: command bindingIndex equals: firstIndex
+]
+
+{ #category : #tests }
+GlorpCommandTest >> testBindingUpdatesOnlyChangedFieldsOnPostgreSQL [
+
+	| session system row old bookTable command changedField |
+	session := GlorpLockingDescriptorSystem sessionForLogin: (Login new database: PostgreSQLPlatform new).
+	system := session system.
+	bookTable := system tableNamed: 'BOOK'.
+	row := DatabaseRow newForTable: bookTable.
+	old := DatabaseRow newForTable: bookTable.
+	old at: (bookTable fieldNamed: 'ID') put: 6.
+	old at: (bookTable fieldNamed: 'TITLE') put: 'ABook'.
+	old at: (bookTable fieldNamed: 'DESCRIPTION') put: 'Stuff'.
+	old at: (bookTable fieldNamed: 'COPIES_IN_STOCK') put: 3.
+	old at: (bookTable fieldNamed: 'VERSION') put: 2.
+	row at: (bookTable fieldNamed: 'ID') put: 6.
+	row at: (bookTable fieldNamed: 'TITLE') put: 'ABook'.
+	row at: (bookTable fieldNamed: 'DESCRIPTION') put: 'Stuff'.
+	row at: (bookTable fieldNamed: 'COPIES_IN_STOCK') put: 4.
+	row at: (bookTable fieldNamed: 'VERSION') put: 2.
+	row withAllFieldsIn: old.
+	command := UpdateCommand forRows: { row } useBinding: true session: session.
+	changedField := bookTable fieldNamed: 'COPIES_IN_STOCK'.
+	self assert: command shouldUpdateOnlyChangedFields.
+	self assert: command fieldsNeedingUpdate asArray equals: { changedField }.
+	self assert: command singleRowBindings size equals: 3.
+	self assert: (command sqlString includesSubstring: 'SET COPIES_IN_STOCK = $1')
+]
+
+{ #category : #tests }
+GlorpCommandTest >> testBoundLockedUpdateUsesDriverRowCount [
+
+	| session system row old bookTable command accessor driver |
+	session := GlorpLockingDescriptorSystem sessionForLogin: (Login new database: PostgreSQLPlatform new).
+	system := session system.
+	bookTable := system tableNamed: 'BOOK'.
+	row := DatabaseRow newForTable: bookTable.
+	old := DatabaseRow newForTable: bookTable.
+	old at: (bookTable fieldNamed: 'ID') put: 6.
+	old at: (bookTable fieldNamed: 'TITLE') put: 'ABook'.
+	old at: (bookTable fieldNamed: 'DESCRIPTION') put: 'Stuff'.
+	old at: (bookTable fieldNamed: 'COPIES_IN_STOCK') put: 3.
+	old at: (bookTable fieldNamed: 'VERSION') put: 2.
+	row at: (bookTable fieldNamed: 'ID') put: 6.
+	row at: (bookTable fieldNamed: 'TITLE') put: 'ABook'.
+	row at: (bookTable fieldNamed: 'DESCRIPTION') put: 'Stuff'.
+	row at: (bookTable fieldNamed: 'COPIES_IN_STOCK') put: 4.
+	row at: (bookTable fieldNamed: 'VERSION') put: 2.
+	row withAllFieldsIn: old.
+	command := UpdateCommand forRows: { row } useBinding: true session: session.
+	self assert: command needsRowCount.
+	accessor := PharoDatabaseAccessor new.
+	accessor currentLogin: (Login new database: PostgreSQLPlatform new).
+	driver := P3DatabaseDriver new.
+	driver instVarNamed: #rowCount put: 0.
+	accessor databaseDriver: driver.
+	accessor cursorFor: #() readStream command: command.
+	self assert: command rowCount equals: 0
+]
+
+{ #category : #tests }
 GlorpCommandTest >> testFieldsToUpdate [
 
 	| command system row old bookTable session |
@@ -34,6 +127,25 @@ GlorpCommandTest >> testFieldsToUpdate [
 	self assert: command singleRowBoundFields size equals: 5.
 	"The lock field is bound at the end"
 	self assert: command singleRowBindings size equals: 6
+]
+
+{ #category : #tests }
+GlorpCommandTest >> testPostgreSQLDoesNotGroupWriteWhenBinding [
+
+	| session table row1 row2 command platform |
+	platform := PostgreSQLPlatform new.
+	platform useBinding: true.
+	session := GlorpDemoDescriptorSystem sessionForLogin: (Login new database: platform).
+	table := session system tableNamed: 'GR_ADDRESS'.
+	row1 := DatabaseRow newForTable: table.
+	row1 atFieldNamed: 'ID' put: 1.
+	row2 := DatabaseRow newForTable: table.
+	row2 atFieldNamed: 'ID' put: 2.
+	command := InsertCommand forRows: { row1. row2 } useBinding: true session: session.
+	self deny: command shouldUseGroupWriting.
+	platform useBinding: false.
+	command useBinding: false.
+	self assert: command shouldUseGroupWriting
 ]
 
 { #category : #tests }

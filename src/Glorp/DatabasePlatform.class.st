@@ -2469,6 +2469,12 @@ DatabasePlatform >> unpadString: aString for: aType [
 		ifFalse: [(ReadStream on: aString) upTo: self paddingCharacter]
 ]
 
+{ #category : #'optimization parameters' }
+DatabasePlatform >> updatesOnlyChangedFieldsWithBinding [
+
+	^ false
+]
+
 { #category : #testing }
 DatabasePlatform >> useBinding [
 	"Return true if we should use binding"

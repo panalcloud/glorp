@@ -109,6 +109,19 @@ PharoDatabaseAccessor >> connectionClassForLogin: aLogin [
 	self error: 'A driver is not installed for platform: ' , aLogin database class name
 ]
 
+{ #category : #cursors }
+PharoDatabaseAccessor >> cursorFor: answerStream command: aCommand [
+
+	aCommand needsRowCount ifTrue: [
+		aCommand rowCount: (self platform supportsRowCount
+				 ifTrue: [ self rowCount ]
+				 ifFalse: [ 1 ]) ].
+	^ aCommand
+		  ifNil: [ self cursorFor: answerStream ]
+		  ifNotNil: [
+		  GlorpCursoredStream on: answerStream for: aCommand accessor: self ]
+]
+
 { #category : #login }
 PharoDatabaseAccessor >> databaseDriver [
 

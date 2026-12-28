@@ -28,7 +28,8 @@ Class {
 		'stream',
 		'sqlString',
 		'session',
-		'bindingIndex'
+		'bindingIndex',
+		'bindingStartIndex'
 	],
 	#category : #'Glorp-Database'
 }
@@ -52,6 +53,14 @@ DatabaseCommand >> bindingIndex [
 
 { #category : #accessing }
 DatabaseCommand >> bindingIndex: anInteger [
+
+	bindingIndex := anInteger
+]
+
+{ #category : #accessing }
+DatabaseCommand >> bindingStartIndex: anInteger [
+
+	bindingStartIndex := anInteger.
 	bindingIndex := anInteger
 ]
 
@@ -112,9 +121,11 @@ DatabaseCommand >> hasMultipleRows [
 
 { #category : #initialization }
 DatabaseCommand >> initialize [
+
 	super initialize.
 	useBinding := true.
 	bindingIndex := 0.
+	bindingStartIndex := 0.
 	stream := WriteStream on: (String new: 100)
 ]
 
@@ -245,6 +256,7 @@ DatabaseCommand >> sqlString [
 
 	sqlString ifNil: [
 		stream ifNil: [ stream := WriteStream on: (String new: 100) ].
+		bindingIndex := bindingStartIndex ifNil: [ 0 ].
 		self printSQL.
 		sqlString := stream contents.
 		stream := nil ].
