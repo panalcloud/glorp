@@ -130,6 +130,41 @@ GlorpCommandTest >> testFieldsToUpdate [
 ]
 
 { #category : #tests }
+GlorpCommandTest >> testPGSequenceBackupReserveDoesNotBindInlinedCount [
+
+	| sequence session command |
+	sequence := PGSequence new
+		name: 'test_sequence';
+		yourself.
+	session := GlorpLockingDescriptorSystem sessionForLogin: (Login new database: (PostgreSQLPlatform new useBinding: true; yourself)).
+	command := sequence backupReserveCommand: 1000 in: session.
+	self deny: command useBinding.
+	self assert: command bindings isEmpty.
+	self assert: (command sqlString includesSubstring: 'nextval(')
+]
+
+{ #category : #tests }
+GlorpCommandTest >> testPGSequenceRebuildsCommandWhenBindingModeChanges [
+
+	| sequence table unboundSession unboundCommand boundSession boundCommand |
+	sequence := PGSequence new
+		name: 'test_sequence';
+		yourself.
+	table := DatabaseTable named: 'test_table'.
+	unboundSession := GlorpLockingDescriptorSystem sessionForLogin: (Login new database: (PostgreSQLPlatform new useBinding: false; yourself)).
+	unboundCommand := sequence tableSelectCommandFor: table in: unboundSession reserving: 1000.
+	self deny: unboundCommand useBinding.
+	self assert: (unboundCommand sqlString includesSubstring: 'limit 1000').
+	self assert: unboundCommand bindings isEmpty.
+
+	boundSession := GlorpLockingDescriptorSystem sessionForLogin: (Login new database: (PostgreSQLPlatform new useBinding: true; yourself)).
+	boundCommand := sequence tableSelectCommandFor: table in: boundSession reserving: 1000.
+	self assert: boundCommand useBinding.
+	self assert: (boundCommand sqlString includesSubstring: 'limit $1').
+	self assert: boundCommand bindings equals: #( 1000 )
+]
+
+{ #category : #tests }
 GlorpCommandTest >> testPostgreSQLDoesNotGroupWriteWhenBinding [
 
 	| session table row1 row2 command platform |

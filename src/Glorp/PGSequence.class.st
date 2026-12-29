@@ -20,8 +20,9 @@ PGSequence >> backupReserveCommand: anInteger in: aSession [
 		separatedBy: ','.
 	command := SQLStringSelectCommand new.
 	command setSQLString: stream contents.
-	command parameters: (Array with: anInteger).
-	command session: aSession.
+	command
+		useBinding: false;
+		session: aSession.
 	^command
 ]
 
@@ -61,7 +62,8 @@ PGSequence >> reserveViaBackupMechanism: anInteger in: aSession [
 { #category : #SQL }
 PGSequence >> tableSelectCommandFor: aTable in: aSession reserving: anInteger [
 	| stream |
-	(tableSelectCommand notNil and: [ tableSelectCommand parameters includes: anInteger ]) ifFalse: [
+	(tableSelectCommand notNil and: [
+		(tableSelectCommand parameters includes: anInteger) and: [ tableSelectCommand useBinding = aSession useBinding ] ]) ifFalse: [
 		stream := WriteStream on: (String new: 200).
 		stream nextPutAll: 'select nextval('.
 		self qualifiedName printOn: stream.
@@ -73,7 +75,9 @@ PGSequence >> tableSelectCommandFor: aTable in: aSession reserving: anInteger [
 		tableSelectCommand := SQLStringSelectCommand new.
 		tableSelectCommand parameters: (Array with: anInteger).
 		tableSelectCommand setSQLString: stream contents.
-		tableSelectCommand session: aSession ].
+		tableSelectCommand
+			useBinding: aSession useBinding;
+			session: aSession ].
 	^ tableSelectCommand
 ]
 
